@@ -2,65 +2,107 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Global Edge Chat</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
-        body { font-family: sans-serif; background: #f4f4f9; display: flex; justify-content: center; padding: 20px; }
-        #chat-card { width: 100%; max-width: 500px; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
-        #messages { height: 300px; overflow-y: auto; border: 1px solid #ddd; padding: 10px; margin-bottom: 10px; border-radius: 4px; }
-        input { padding: 10px; border: 1px solid #ddd; border-radius: 4px; }
-        #msg-input { width: 60%; }
-        button { padding: 10px; background: #007bff; color: white; border: none; cursor: pointer; border-radius: 4px; }
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #eceff1; margin: 0; display: flex; align-items: center; justify-content: center; height: 100vh; }
+        #chat-card { width: 95%; max-width: 500px; height: 80vh; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); display: flex; flex-direction: column; }
+        #messages { flex-grow: 1; overflow-y: auto; border: 1px solid #eee; padding: 15px; margin-bottom: 15px; border-radius: 8px; background: #fafafa; }
+        .msg-row { margin-bottom: 10px; line-height: 1.4; }
+        .input-group { display: flex; gap: 8px; }
+        input { padding: 12px; border: 2px solid #eee; border-radius: 6px; outline: none; }
+        input:focus { border-color: #3b82f6; }
+        #username { width: 80px; }
+        #msg-input { flex-grow: 1; }
+        button { padding: 10px 20px; background: #3b82f6; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #2563eb; }
     </style>
 </head>
 <body>
 
 <div id="chat-card">
-    <h3>Edge Chat Room</h3>
+    <h3 style="margin-top: 0;">Global Chat Room</h3>
     <div id="messages"></div>
-    <input type="text" id="username" placeholder="Name" style="width: 20%">
-    <input type="text" id="msg-input" placeholder="Say something...">
-    <button onclick="sendMessage()">Send</button>
+    <div class="input-group">
+        <input type="text" id="username" placeholder="User" maxlength="10">
+        <input type="text" id="msg-input" placeholder="Message...">
+        <button id="send-btn">Send</button>
+    </div>
 </div>
 
 <script>
-    // Replace these with your actual Supabase URL and Anon Key from your Dashboard
-    const SUPABASE_URL = 'YOUR_SUPABASE_URL';
-    const SUPABASE_KEY = 'YOUR_SUPABASE_ANON_KEY';
-    const supabase = lib.createClient(SUPABASE_URL, SUPABASE_KEY);
+    // 1. YOUR SETUP - Replace these two strings from your Supabase Project Settings
+    const SUPABASE_URL = 'https://YOUR_PROJECT_ID.supabase.co';
+    const SUPABASE_KEY = 'YOUR_ANON_PUBLIC_KEY';
+
+    // Initialize Supabase client correctly
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     const msgContainer = document.getElementById('messages');
+    const msgInput = document.getElementById('msg-input');
+    const usernameInput = document.getElementById('username');
+    const sendBtn = document.getElementById('send-btn');
 
-    // 1. Fetch existing messages
-    async function loadMessages() {
-        const { data } = await supabase.from('messages').select('*').order('created_at', { ascending: true });
-        data.forEach(addMessageToUI);
+    // 2. Load History
+    async function loadHistory() {
+        const { data, error } = await supabase
+            .from('messages')
+            .select('*')
+            .order('created_at', { ascending: true })
+            .limit(50);
+        
+        if (error) console.error("History Error:", error);
+        if (data) data.forEach(addMessageToUI);
     }
 
-    // 2. Listen for NEW messages in real-time
-    supabase.channel('public:messages')
+    // 3. Real-time listener
+    supabase.channel('room1')
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
             addMessageToUI(payload.new);
         })
         .subscribe();
 
+    // UI Helper
     function addMessageToUI(msg) {
         const div = document.createElement('div');
-        div.innerHTML = `<strong>${msg.username}:</strong> ${msg.content}`;
+        div.className = 'msg-row';
+        div.innerHTML = `<b style="color:#3b82f6">${msg.username}:</b> ${msg.content}`;
         msgContainer.appendChild(div);
         msgContainer.scrollTop = msgContainer.scrollHeight;
     }
 
+    // 4. Send Message Function
     async function sendMessage() {
-        const user = document.getElementById('username').value || 'Guest';
-        const content = document.getElementById('msg-input').value;
+        const user = usernameInput.value.trim() || 'Guest';
+        const content = msgInput.value.trim();
+        
         if (!content) return;
 
-        await supabase.from('messages').insert([{ username: user, content: content }]);
-        document.getElementById('msg-input').value = '';
+        // Disable button while sending to prevent spam
+        sendBtn.disabled = true;
+
+        const { error } = await supabase
+            .from('messages')
+            .insert([{ username: user, content: content }]);
+
+        if (error) {
+            alert("Error sending: " + error.message);
+        } else {
+            msgInput.value = '';
+        }
+        
+        sendBtn.disabled = false;
     }
 
-    loadMessages();
+    // Event Listeners
+    sendBtn.addEventListener('click', sendMessage);
+    msgInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') sendMessage();
+    });
+
+    loadHistory();
 </script>
 </body>
 </html>
